@@ -1,0 +1,156 @@
+# =============================================================================
+# Authelia — values.yaml (authelia/authelia chart)
+#
+# Secret values (JWT secret, session secret, storage encryption key, DB password)
+# are in secrets/authelia.yaml (gitignored).
+#
+# Replace <YOUR_DOMAIN> with your actual domain throughout this file.
+# =============================================================================
+
+domain: yourdomain.com   # CHANGE ME
+
+authelia:
+  image:
+    tag: latest
+
+  # Authelia will be exposed at https://auth.yourdomain.com via Cloudflare Tunnel
+  ingress:
+    enabled: true
+    subdomain: auth
+    annotations:
+      traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    tls:
+      enabled: false   # TLS terminated at Cloudflare edge
+
+  pod:
+    kind: Deployment
+    replicas: 1
+    strategy:
+      type: Recreate
+
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 300m
+        memory: 256Mi
+
+    securityContext:
+      container:
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        runAsNonRoot: true
+
+  configMap:
+    theme: dark
+    default_2fa_method: totp
+
+    # TOTP configuration
+    totp:
+      issuer: yourdomain.com    # CHANGE ME
+      period: 30
+      skew: 1
+
+    # Webauthn (FIDO2 hardware keys) — optional
+    webauthn:
+      disable: false
+
+    # Authentication backend: file-based (simple for homelab)
+    authentication_backend:
+      password_reset:
+        disable: false
+      file:
+        enabled: true
+        path: /config/users_database.yaml
+        password:
+          algorithm: argon2id
+          iterations: 3
+          memory: 65536
+          parallelism: 4
+
+    # Access control rules
+    # Default: deny everything. Rules below grant access.
+    access_control:
+      default_policy: deny
+      rules:
+        # Authelia itself — always bypass (login page must be accessible)
+        - domain: "auth.yourdomain.com"    # CHANGE ME
+          policy: bypass
+
+        # All other public subdomains require 2FA
+        - domain: "*.yourdomain.com"       # CHANGE ME
+          policy: two_factor
+
+    # Session configuration
+    session:
+      name: authelia_session
+      same_site: lax
+      expiration: 1h
+      inactivity: 5m
+      remember_me: 720h   # 30 days
+
+      redis:
+        enabled: true
+        host: redis-master.apps.svc.cluster.local
+        port: 6379
+        # password via secret (AUTHELIA_SESSION_REDIS_PASSWORD env var)
+
+      cookies:
+        - domain: yourdomain.com           # CHANGE ME
+          authelia_url: https://auth.yourdomain.com   # CHANGE ME
+          default_redirection_url: https://firefly.yourdomain.com   # CHANGE ME
+          expiration: 1h
+          inactivity: 5m
+          remember_me: 720h
+
+    # Brute-force protection
+    regulation:
+      max_retries: 3
+      find_time: 2m
+      ban_time: 15m
+
+    # Storage: PostgreSQL (deployed by helm/apps layer)
+    storage:
+      postgres:
+        enabled: true
+        address: tcp://postgresql.apps.svc.cluster.local:5432
+        database: authelia
+        username: authelia
+        timeout: 5s
+
+    # Notifications: filesystem (no SMTP required for homelab)
+    notifier:
+      disable_startup_check: false
+      filesystem:
+        enabled: true
+        filename: /tmp/notification.txt
+      # Uncomment to use SMTP instead:
+      # smtp:
+      #   enabled: true
+      #   address: smtp://smtp.gmail.com:587
+      #   username: noreply@yourdomain.com
+      #   sender: "Authelia <noreply@yourdomain.com>"
+      #   subject: "[Authelia] {title}"
+
+  # User database (stored as a secret — see secrets/authelia.yaml)
+  secret:
+    # Keys injected from secrets/authelia.yaml
+    jwt:
+      key: JWT_TOKEN
+    session:
+      key: SESSION_ENCRYPTION_KEY
+    storageEncryptionKey:
+      key: STORAGE_ENCRYPTION_KEY
+    storage:
+      postgres:
+        password:
+          key: STORAGE_PASSWORD
+    # Optional Redis password:
+    # session:
+    #   redis:
+    #     password:
+    #       key: REDIS_PASSWORD
+
+  persistence:
+    enabled: false   # Configuration comes from ConfigMap/Secret, not PVC

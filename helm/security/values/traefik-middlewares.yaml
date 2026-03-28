@@ -1,0 +1,87 @@
+# =============================================================================
+# Traefik Middlewares — values.yaml (for incubator/raw chart)
+#
+# Defines cluster-wide middlewares used across all services:
+#
+#   traefik/authelia-forwardauth  — ForwardAuth to Authelia (public services)
+#   traefik/tailscale-only        — IP AllowList for private services
+#   traefik/secure-headers        — Security response headers
+#   traefik/public-chain          — Chain: secure-headers + authelia-forwardauth
+#
+# Usage in Ingress annotations:
+#   Public (2FA):  traefik.ingress.kubernetes.io/router.middlewares: traefik-public-chain@kubernetescrd
+#   Private:       traefik.ingress.kubernetes.io/router.middlewares: traefik-tailscale-only@kubernetescrd
+# =============================================================================
+
+resources:
+
+  # ---------------------------------------------------------------------------
+  # ForwardAuth → Authelia
+  # Attach to all public-facing Ingresses that require 2FA
+  # ---------------------------------------------------------------------------
+  - apiVersion: traefik.io/v1alpha1
+    kind: Middleware
+    metadata:
+      name: authelia-forwardauth
+      namespace: traefik
+    spec:
+      forwardAuth:
+        address: http://authelia.security.svc.cluster.local:9091/api/authz/forward-auth
+        trustForwardHeader: true
+        authResponseHeaders:
+          - Remote-User
+          - Remote-Groups
+          - Remote-Name
+          - Remote-Email
+
+  # ---------------------------------------------------------------------------
+  # IP AllowList — Tailscale CGNAT range only
+  # Attach to all private services (accessible only via Tailscale)
+  # ---------------------------------------------------------------------------
+  - apiVersion: traefik.io/v1alpha1
+    kind: Middleware
+    metadata:
+      name: tailscale-only
+      namespace: traefik
+    spec:
+      ipAllowList:
+        sourceRange:
+          - 100.64.0.0/10   # Tailscale CGNAT range
+
+  # ---------------------------------------------------------------------------
+  # Security headers
+  # Attach to all public-facing Ingresses
+  # ---------------------------------------------------------------------------
+  - apiVersion: traefik.io/v1alpha1
+    kind: Middleware
+    metadata:
+      name: secure-headers
+      namespace: traefik
+    spec:
+      headers:
+        browserXssFilter: true
+        contentTypeNosniff: true
+        forceSTSHeader: true
+        stsIncludeSubdomains: true
+        stsPreload: true
+        stsSeconds: 31536000
+        customFrameOptionsValue: "SAMEORIGIN"
+        referrerPolicy: "strict-origin-when-cross-origin"
+        permissionsPolicy: "camera=(), microphone=(), geolocation=()"
+        customResponseHeaders:
+          X-Robots-Tag: "noindex, nofollow, nosnippet, noarchive"
+
+  # ---------------------------------------------------------------------------
+  # Chain: secure-headers + Authelia ForwardAuth
+  # Single middleware reference to use on all public services
+  # ---------------------------------------------------------------------------
+  - apiVersion: traefik.io/v1alpha1
+    kind: Middleware
+    metadata:
+      name: public-chain
+      namespace: traefik
+    spec:
+      chain:
+        middlewares:
+          - name: secure-headers
+          - name: authelia-forwardauth

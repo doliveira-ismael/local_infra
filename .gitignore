@@ -1,0 +1,45 @@
+# =============================================================================
+# Secrets — NEVER commit real secrets to git
+# Each layer has a secrets/ directory with *.yaml.example templates.
+# Copy the examples, fill in real values, and these gitignore rules protect them.
+# =============================================================================
+
+# Infrastructure secrets
+helm/infrastructure/secrets/*.yaml
+!helm/infrastructure/secrets/*.yaml.example
+
+# Security secrets
+helm/security/secrets/*.yaml
+!helm/security/secrets/*.yaml.example
+
+# Apps secrets
+helm/apps/secrets/*.yaml
+!helm/apps/secrets/*.yaml.example
+
+# Cloudflare tunnel credentials (raw JSON)
+*.cloudflared.json
+**/.cloudflared/
+
+# Kubeconfig
+*.kubeconfig
+kubeconfig
+.kube/
+
+# Environment files
+.env
+*.env
+
+# Helm chart lock files (optional — uncomment to ignore)
+# **/charts/*.tgz
+# **/Chart.lock
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*~

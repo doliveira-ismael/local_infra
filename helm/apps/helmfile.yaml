@@ -1,0 +1,68 @@
+# =============================================================================
+# Apps layer — Helmfile
+#
+# Deploys: PostgreSQL, Redis, Firefly III
+#
+# Depends on:
+#   - infrastructure layer (Longhorn StorageClass must exist)
+#   - security layer (Traefik middlewares must exist for Ingress annotations)
+#
+# IMPORTANT: Copy all secrets/*.yaml.example to secrets/*.yaml and fill values.
+# =============================================================================
+
+repositories:
+  - name: bitnami
+    url: https://charts.bitnami.com/bitnami
+  - name: firefly-iii
+    url: https://firefly-iii.github.io/kubernetes
+
+releases:
+
+  # ---------------------------------------------------------------------------
+  # PostgreSQL — Shared database server
+  # Hosts databases for: Authelia, Firefly III
+  # Additional databases are created via initdb scripts in secrets/postgresql.yaml
+  # ---------------------------------------------------------------------------
+  - name: postgresql
+    namespace: apps
+    createNamespace: true
+    chart: bitnami/postgresql
+    version: "16.2.3"   # Check https://github.com/bitnami/charts/releases
+    values:
+      - values/postgresql.yaml
+      - secrets/postgresql.yaml   # gitignored — copy from secrets/postgresql.yaml.example
+    wait: true
+    timeout: 300
+
+  # ---------------------------------------------------------------------------
+  # Redis — In-memory session store
+  # Used by Authelia for session management
+  # ---------------------------------------------------------------------------
+  - name: redis
+    namespace: apps
+    createNamespace: false
+    chart: bitnami/redis
+    version: "20.3.0"   # Check https://github.com/bitnami/charts/releases
+    values:
+      - values/redis.yaml
+    wait: true
+    timeout: 180
+
+  # ---------------------------------------------------------------------------
+  # Firefly III — Personal finance manager
+  # Accessible publicly via Cloudflare Tunnel + Authelia 2FA
+  # Accessible privately via Tailscale (IP allowlist only)
+  # ---------------------------------------------------------------------------
+  - name: firefly3
+    namespace: apps
+    createNamespace: false
+    chart: firefly-iii/firefly-iii
+    version: "1.4.0"    # Check https://github.com/firefly-iii/kubernetes/releases
+    needs:
+      - apps/postgresql
+      - apps/redis
+    values:
+      - values/firefly3.yaml
+      - secrets/firefly3.yaml   # gitignored — copy from secrets/firefly3.yaml.example
+    wait: true
+    timeout: 300

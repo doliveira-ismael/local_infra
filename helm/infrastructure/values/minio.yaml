@@ -1,0 +1,56 @@
+# =============================================================================
+# MinIO — values.yaml (bitnami/minio)
+# S3-compatible object storage
+# Used as Longhorn backup target and general-purpose object store
+#
+# Credentials (rootUser / rootPassword) are in secrets/minio.yaml (gitignored)
+# =============================================================================
+
+mode: standalone   # Single-node setup — change to distributed for multi-node
+
+# Use Longhorn as the backing storage
+persistence:
+  enabled: true
+  storageClass: longhorn
+  size: 20Gi
+  accessModes:
+    - ReadWriteOnce
+
+# Resource limits for Raspberry Pi 5
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+  limits:
+    cpu: 1000m
+    memory: 1Gi
+
+# Create buckets on first start
+defaultBuckets: "longhorn-backups,app-storage"
+
+# Service: ClusterIP (access via Tailscale port-forward or Ingress)
+service:
+  type: ClusterIP
+  ports:
+    api: 9000
+    console: 9001
+
+# Expose console via NodePort for Tailscale access
+# Access: http://<TAILSCALE_IP>:30090
+extraService:
+  enabled: true
+  type: NodePort
+  ports:
+    console: 30090
+
+# Ingress disabled — access via Tailscale only (private service)
+ingress:
+  enabled: false
+
+consoleIngress:
+  enabled: false
+
+# Credentials come from secrets/minio.yaml
+auth:
+  rootUser: ""
+  rootPassword: ""

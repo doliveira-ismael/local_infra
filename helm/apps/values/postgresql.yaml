@@ -1,0 +1,69 @@
+# =============================================================================
+# PostgreSQL — values.yaml (bitnami/postgresql)
+#
+# Creates the 'authelia' user and database via the chart's built-in auth.
+# Creates the 'firefly' user and database via initdb scripts
+# (passwords defined in secrets/postgresql.yaml).
+#
+# Security:
+#   - PostgreSQL not exposed outside the cluster (ClusterIP only)
+#   - scram-sha-256 authentication enforced
+# =============================================================================
+
+auth:
+  # Postgres superuser password — set in secrets/postgresql.yaml
+  postgresPassword: ""
+
+  # Primary application user (authelia)
+  username: "authelia"
+  password: ""        # Set in secrets/postgresql.yaml
+  database: "authelia"
+
+primary:
+  persistence:
+    enabled: true
+    storageClass: longhorn
+    size: 20Gi
+    accessModes:
+      - ReadWriteOnce
+
+  # Use scram-sha-256 for all connections
+  pgHbaConfiguration: |
+    # TYPE  DATABASE        USER            ADDRESS         METHOD
+    local   all             all                             scram-sha-256
+    host    all             all             127.0.0.1/32    scram-sha-256
+    host    all             all             ::1/128         scram-sha-256
+    host    all             all             10.42.0.0/16    scram-sha-256
+    host    all             all             10.43.0.0/16    scram-sha-256
+
+  # initdb scripts create additional databases (firefly)
+  # The actual script with passwords is in secrets/postgresql.yaml
+  initdb:
+    scripts: {}   # Overridden in secrets/postgresql.yaml
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+
+  containerSecurityContext:
+    enabled: true
+    runAsNonRoot: true
+    readOnlyRootFilesystem: false
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+
+# Do not expose PostgreSQL outside the cluster
+service:
+  type: ClusterIP
+  ports:
+    postgresql: 5432
+
+# Metrics via Prometheus (optional — enable if monitoring stack is deployed)
+metrics:
+  enabled: false

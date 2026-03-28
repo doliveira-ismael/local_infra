@@ -1,0 +1,112 @@
+# =============================================================================
+# Firefly III — values.yaml (firefly-iii/firefly-iii)
+#
+# Two Ingress routes are created:
+#
+#   PUBLIC  (https://firefly.yourdomain.com)
+#     Via Cloudflare Tunnel → Traefik → Authelia 2FA → Firefly III
+#     Annotation: traefik middleware "public-chain" enforces 2FA
+#
+#   PRIVATE (http://firefly.internal — Tailscale only)
+#     Via Tailscale → Traefik → IP allowlist → Firefly III
+#     Annotation: traefik middleware "tailscale-only"
+#
+# Replace yourdomain.com throughout this file.
+# App key and DB password are in secrets/firefly3.yaml (gitignored).
+# =============================================================================
+
+config:
+  env:
+    # Application
+    APP_ENV: "production"
+    APP_DEBUG: "false"
+    APP_URL: "https://firefly.yourdomain.com"   # CHANGE ME
+    LOG_CHANNEL: "stdout"
+
+    # Database
+    DB_CONNECTION: "pgsql"
+    DB_HOST: "postgresql.apps.svc.cluster.local"
+    DB_PORT: "5432"
+    DB_DATABASE: "firefly"
+    DB_USERNAME: "firefly"
+    # DB_PASSWORD set in secrets/firefly3.yaml
+
+    # Sessions
+    SESSION_DRIVER: "database"
+    CACHE_DRIVER: "database"
+    QUEUE_DRIVER: "database"
+
+    # Trust Traefik + Cloudflare as proxy
+    TRUSTED_PROXIES: "**"
+
+    # Locale
+    TZ: "Europe/Lisbon"            # CHANGE ME to your timezone
+    DEFAULT_LANGUAGE: "en_US"
+    DEFAULT_LOCALE: "equal"
+
+    # UI
+    APP_NAME: "Firefly III"
+
+    # APP_KEY set in secrets/firefly3.yaml
+
+# Uploads persistent volume (using Longhorn)
+persistence:
+  uploads:
+    enabled: true
+    storageClass: longhorn
+    size: 5Gi
+    accessMode: ReadWriteOnce
+
+# Resources for Raspberry Pi 5
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 1000m
+    memory: 512Mi
+
+# Pod security
+securityContext:
+  allowPrivilegeEscalation: false
+
+# Ingress — PUBLIC (via Cloudflare Tunnel, Authelia 2FA required)
+ingress:
+  enabled: true
+  className: traefik
+  annotations:
+    # Attach the public middleware chain (secure-headers + Authelia ForwardAuth)
+    traefik.ingress.kubernetes.io/router.middlewares: "traefik-public-chain@kubernetescrd"
+    traefik.ingress.kubernetes.io/router.entrypoints: "web,websecure"
+  hosts:
+    - host: firefly.yourdomain.com   # CHANGE ME
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []   # TLS terminated at Cloudflare edge
+
+# Extra Ingress object for PRIVATE access via Tailscale
+# Access: http://<TAILSCALE_IP> with Host header: firefly.internal
+# Or add to /etc/hosts: <TAILSCALE_IP> firefly.internal
+extraObjects:
+  - apiVersion: networking.k8s.io/v1
+    kind: Ingress
+    metadata:
+      name: firefly3-private
+      namespace: apps
+      annotations:
+        traefik.ingress.kubernetes.io/router.middlewares: "traefik-tailscale-only@kubernetescrd"
+        traefik.ingress.kubernetes.io/router.entrypoints: "web"
+    spec:
+      ingressClassName: traefik
+      rules:
+        - host: firefly.internal
+          http:
+            paths:
+              - path: /
+                pathType: Prefix
+                backend:
+                  service:
+                    name: firefly3-firefly-iii
+                    port:
+                      number: 8080

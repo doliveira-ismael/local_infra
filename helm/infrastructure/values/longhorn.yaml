@@ -1,0 +1,67 @@
+# =============================================================================
+# Longhorn — values.yaml
+# Distributed block storage for Kubernetes (single-node optimised)
+#
+# After deploying, configure MinIO as backup target:
+#   1. Open Longhorn UI (via Tailscale: http://<TAILSCALE_IP>:30080)
+#   2. Settings → Backup Target → s3://longhorn-backups@us-east-1/
+#   3. Settings → Backup Target Credential Secret → minio-longhorn-credentials
+# =============================================================================
+
+defaultSettings:
+  # Single-node: 1 replica is sufficient
+  defaultReplicaCount: 1
+
+  # Data storage path on the host
+  defaultDataPath: /var/lib/longhorn
+
+  # MinIO backup target (configured after minio is deployed)
+  # Template — update after MinIO is running with its ClusterIP
+  # backupTarget: "s3://longhorn-backups@us-east-1/"
+  # backupTargetCredentialSecret: "minio-longhorn-credentials"
+
+  # Avoid Longhorn degrading other workloads
+  storageOverProvisioningPercentage: 200
+  storageMinimalAvailablePercentage: 10
+
+  # Orphaned data cleanup
+  orphanAutoDeletion: true
+
+  # Node drain policy
+  nodeDrainPolicy: allow-if-replica-is-stopped
+
+persistence:
+  # Make longhorn the default StorageClass
+  defaultClass: true
+  defaultClassReplicaCount: 1
+
+longhornUI:
+  # Disable external Ingress — access only via Tailscale port-forward or NodePort
+  enabled: true
+
+service:
+  ui:
+    # NodePort accessible via Tailscale (UFW allows Tailscale interface)
+    type: NodePort
+    nodePort: 30080
+
+# Resource limits suited for Raspberry Pi 5 16GB
+longhornManager:
+  priorityClass:
+    create: false
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+longhornDriver:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi

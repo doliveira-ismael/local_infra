@@ -1,0 +1,50 @@
+# =============================================================================
+# Redis — values.yaml (bitnami/redis)
+# Used by Authelia for session management
+#
+# Single-node setup (no cluster mode needed for homelab)
+# No password (network-policy restricted to cluster-internal access)
+# =============================================================================
+
+architecture: standalone   # No sentinel/cluster required for single-node
+
+auth:
+  # Enable auth if you prefer extra security inside the cluster
+  enabled: false
+
+master:
+  persistence:
+    # Sessions are ephemeral — no need to persist Redis data
+    enabled: false
+
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 192Mi
+
+  # Redis configuration: limit memory usage, evict old sessions
+  configuration: |
+    maxmemory 128mb
+    maxmemory-policy allkeys-lru
+    save ""
+    loglevel warning
+
+  containerSecurityContext:
+    enabled: true
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+
+# Disable replica (single-node)
+replica:
+  replicaCount: 0
+
+service:
+  type: ClusterIP
+  ports:
+    redis: 6379

@@ -1,0 +1,86 @@
+// =============================================================================
+// Tailscale ACL Policy
+// Apply at: https://login.tailscale.com/admin/acls
+//
+// Network segmentation:
+//   - Group "owners"  : full access to all ports and SSH
+//   - Group "users"   : limited access (web ports only, no SSH, no k3s API)
+//   - Tag "tag:server": applied to the Raspberry Pi homeserver
+//   - Tag "tag:client": applied to personal devices (Mac, phone, etc.)
+//
+// CHANGE: Replace user@email.com with your actual Tailscale account email.
+// =============================================================================
+{
+  // Group definitions
+  "groups": {
+    // Owner — full access to all resources
+    "group:owners": [
+      "user@email.com"   // CHANGE ME: your Tailscale account email
+    ],
+    // Users with limited access (e.g. family members who need specific services)
+    "group:users": []
+  },
+
+  // Tag ownership — who can assign these tags to devices
+  "tagOwners": {
+    "tag:server": ["group:owners"],   // Homeserver (Raspberry Pi)
+    "tag:client": ["group:owners"],   // Personal devices
+    "tag:trusted": ["group:owners"]   // Fully trusted devices
+  },
+
+  // Access control rules
+  // Evaluated top-to-bottom; first match wins
+  "acls": [
+    // Owners have unrestricted access to all devices and ports
+    {
+      "action": "accept",
+      "src": ["group:owners"],
+      "dst": ["*:*"]
+    },
+
+    // Regular users: access only web ports on tagged servers
+    // No SSH (22), no k3s API (6443), no Longhorn UI (30080), no MinIO (30090)
+    {
+      "action": "accept",
+      "src": ["group:users"],
+      "dst": ["tag:server:80", "tag:server:443", "tag:server:8080"]
+    }
+
+    // Implicit deny for everything else (Tailscale default behaviour)
+  ],
+
+  // Tailscale SSH — controls SSH access via the Tailscale SSH feature
+  // Requires the server to be started with: tailscale up --ssh
+  "ssh": [
+    // Owners: full SSH access, no check required
+    {
+      "action": "accept",
+      "src": ["group:owners"],
+      "dst": ["tag:server"],
+      "users": ["autogroup:nonroot", "root"]
+    },
+    // Other authenticated Tailscale members: SSH requires re-authentication
+    {
+      "action": "check",
+      "src": ["autogroup:members"],
+      "dst": ["tag:server"],
+      "users": ["autogroup:nonroot"]
+    }
+  ],
+
+  // ACL validation tests — run in the Tailscale admin panel to verify rules
+  "tests": [
+    {
+      "src": "user@email.com",
+      "accept": [
+        "tag:server:22",     // SSH
+        "tag:server:80",     // HTTP
+        "tag:server:443",    // HTTPS
+        "tag:server:6443",   // k3s API
+        "tag:server:30080",  // Longhorn UI
+        "tag:server:30090"   // MinIO console
+      ],
+      "deny": []
+    }
+  ]
+}

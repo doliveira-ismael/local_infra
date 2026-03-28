@@ -1,0 +1,47 @@
+# Default values for cloudflared chart
+# Override in helm/infrastructure/values/cloudflared.yaml
+# and helm/infrastructure/secrets/cloudflared.yaml
+
+replicaCount: 2
+
+image:
+  repository: cloudflare/cloudflared
+  tag: latest
+  pullPolicy: IfNotPresent
+
+cloudflared:
+  tunnelID: ""
+  credentials: ""   # Base64-encoded credentials.json
+  config:
+    tunnel: ""
+    domain: ""
+
+# Ingress rules for the tunnel config.yaml
+# Each entry has: hostname (optional) and service
+ingress:
+  - service: http_status:404   # catch-all fallback
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi
+
+podAnnotations: {}
+
+nodeSelector: {}
+tolerations: []
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          labelSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values:
+                  - cloudflared
+          topologyKey: kubernetes.io/hostname

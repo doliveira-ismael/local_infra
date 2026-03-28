@@ -1,0 +1,16 @@
+apiVersion: v2
+name: cloudflared
+description: >
+  Deploys Cloudflare Tunnel (cloudflared) as a Kubernetes Deployment.
+  Provides a secure outbound-only tunnel to the Cloudflare edge —
+  no inbound ports need to be opened on the router or firewall.
+type: application
+version: 0.1.0
+appVersion: "latest"
+keywords:
+  - cloudflare
+  - tunnel
+  - networking
+  - ingress
+maintainers:
+  - name: homelab

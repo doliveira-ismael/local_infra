@@ -1,0 +1,53 @@
+# =============================================================================
+# Security layer — Helmfile
+#
+# Deploys: Authelia (2FA/TOTP), Traefik middlewares (ForwardAuth + IP allowlist)
+#
+# Depends on: infrastructure layer (Traefik must be running)
+#
+# IMPORTANT: Copy all secrets/*.yaml.example to secrets/*.yaml and fill values.
+# =============================================================================
+
+repositories:
+  - name: authelia
+    url: https://charts.authelia.com
+  - name: incubator
+    url: https://charts.helm.sh/incubator
+
+releases:
+
+  # ---------------------------------------------------------------------------
+  # Authelia — Single Sign-On with 2FA/TOTP
+  # Provides ForwardAuth for all public-facing services via Traefik
+  # Storage backend: PostgreSQL (deployed in apps layer — deploy apps DB first
+  # OR use the embedded SQLite for initial testing)
+  # ---------------------------------------------------------------------------
+  - name: authelia
+    namespace: security
+    createNamespace: true
+    chart: authelia/authelia
+    version: "0.9.6"   # Check https://github.com/authelia/chartrepo/releases
+    values:
+      - values/authelia.yaml
+      - secrets/authelia.yaml   # gitignored — copy from secrets/authelia.yaml.example
+    wait: true
+    timeout: 180
+
+  # ---------------------------------------------------------------------------
+  # Traefik Middlewares — deployed as raw Kubernetes resources via Helm
+  #
+  # Middlewares defined here:
+  #   - authelia-forwardauth   : forward auth to Authelia (public services)
+  #   - tailscale-only         : IP allowlist for private services (Tailscale only)
+  #   - secure-headers         : security response headers
+  #   - public-chain           : chains secure-headers + authelia-forwardauth
+  # ---------------------------------------------------------------------------
+  - name: traefik-middlewares
+    namespace: traefik
+    createNamespace: false
+    chart: incubator/raw
+    version: "0.2.5"
+    needs:
+      - security/authelia
+    values:
+      - values/traefik-middlewares.yaml
